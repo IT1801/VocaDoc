@@ -18,6 +18,7 @@ from qdrant_client.models import (
     Filter,
     FieldCondition,
     MatchValue,
+    FilterSelector,
 )
 
 from app.core.config import settings
@@ -93,11 +94,13 @@ class RagVectorStore:
         """Remove a session's previously uploaded document (e.g. before a re-upload)."""
         await self._client.delete(
             collection_name=settings.RAG_QDRANT_COLLECTION,
-            points_selector=Filter(
-                must=[
-                    FieldCondition(key="session_id", match=MatchValue(value=session_id)),
-                    FieldCondition(key="is_default", match=MatchValue(value=False)),
-                ]
+            points_selector=FilterSelector(
+                filter=Filter(
+                    must=[
+                        FieldCondition(key="session_id", match=MatchValue(value=session_id)),
+                        FieldCondition(key="is_default", match=MatchValue(value=False)),
+                    ]
+                )
             ),
         )
     
@@ -105,8 +108,10 @@ class RagVectorStore:
         """Remove the previously ingested default document (before re-ingesting)."""
         await self._client.delete(
             collection_name=settings.RAG_QDRANT_COLLECTION,
-            points_selector=Filter(
-                must=[FieldCondition(key="is_default", match=MatchValue(value=True))]
+            points_selector=FilterSelector(
+                filter=Filter(
+                    must=[FieldCondition(key="is_default", match=MatchValue(value=True))]
+                )
             ),
         )
 

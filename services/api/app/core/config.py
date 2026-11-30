@@ -33,6 +33,7 @@ class Settings(BaseSettings):
 
     # ── AI Services ────────────────────────────────────────────
     GROQ_API_KEY: str = Field(..., env="GROQ_API_KEY")
+    GROQ_MODEL: str = Field("openai/gpt-oss-20b", env="GROQ_MODEL")
     DEEPGRAM_API_KEY: str  = Field(..., env="DEEPGRAM_API_KEY")
     ELEVENLABS_API_KEY: str = Field(..., env="ELEVENLABS_API_KEY")
 

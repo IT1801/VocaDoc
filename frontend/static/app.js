@@ -219,12 +219,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const dots = currentAssistantBubble.querySelector('.thinking-dots');
       if (dots) dots.remove();
       
-      currentAssistantBubble.querySelector('.bubble-text').textContent += message.text || '';
-      scrollToBottom();
+      appendAssistantText(currentAssistantBubble, message.text || '');
       return;
     }
 
     if (message.type === 'response_done') {
+      if (currentAssistantBubble) renderAssistantBubble(currentAssistantBubble);
       currentAssistantBubble = null;
       setStatus('Ready', true);
       return;
@@ -244,10 +244,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const bubble = document.createElement('div');
     bubble.className = `message message-${role}${thinking ? ' is-thinking' : ''}`;
 
-    const textEl = document.createElement('p');
-    textEl.className = 'bubble-text';
-    textEl.textContent = thinking ? '' : text;
+    const textEl = document.createElement('div');
+    textEl.className = role === 'assistant' ? 'bubble-text markdown-body' : 'bubble-text';
     bubble.appendChild(textEl);
+    if (role === 'assistant') {
+      rawText.set(bubble, '');
+      if (!thinking && text) { rawText.set(bubble, text); renderAssistantBubble(bubble); }
+    } else {
+      textEl.textContent = text;
+    }
 
     if (thinking) {
       const dots = document.createElement('span');
@@ -259,6 +264,72 @@ document.addEventListener('DOMContentLoaded', async () => {
     chatWindow.appendChild(bubble);
     scrollToBottom();
     return bubble;
+  }
+
+  // ── Markdown + math rendering for assistant replies ─────
+  const rawText = new WeakMap();
+  const pendingRender = new Set();
+
+  if (window.marked) marked.setOptions({ gfm: true, breaks: true });
+
+  function appendAssistantText(bubble, chunk) {
+    rawText.set(bubble, (rawText.get(bubble) || '') + chunk);
+    // Re-render at most once per animation frame while streaming.
+    if (pendingRender.has(bubble)) return;
+    pendingRender.add(bubble);
+    requestAnimationFrame(() => {
+      pendingRender.delete(bubble);
+      renderAssistantBubble(bubble);
+    });
+  }
+
+  function renderAssistantBubble(bubble) {
+    const el = bubble.querySelector('.bubble-text');
+    const source = rawText.get(bubble) || '';
+    const nearBottom = chatWindow.scrollHeight - chatWindow.scrollTop - chatWindow.clientHeight < 80;
+    el.innerHTML = renderMarkdown(source);
+    if (nearBottom) scrollToBottom();
+  }
+
+  function renderMarkdown(source) {
+    if (!window.marked || !window.DOMPurify) {
+      const div = document.createElement('div');
+      div.textContent = source;
+      return `<p style="white-space:pre-wrap">${div.innerHTML}</p>`;
+    }
+
+    // Pull math out before markdown parsing so marked doesn't mangle backslashes/underscores.
+    const math = [];
+    const stash = (tex, display) => {
+      math.push({ tex, display });
+      return `@@MATH${math.length - 1}@@`;
+    };
+    let text = source
+      .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => stash(t, true))
+      .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => stash(t, true))
+      .replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => stash(t, false))
+      .replace(/(^|[^\\$\w])\$(?!\s)([^\n$]+?)(?<!\s)\$(?![\w$])/g, (_, pre, t) => pre + stash(t, false));
+
+    let html = DOMPurify.sanitize(marked.parse(text));
+
+    // Style numbered citations like [1] as small chips.
+    html = html.replace(/\[(\d{1,2})\](?![^<]*<\/a>)/g, '<sup class="cite">$1</sup>');
+
+    return html.replace(/@@MATH(\d+)@@/g, (_, i) => {
+      const { tex, display } = math[Number(i)];
+      if (!window.katex) return escapeHtml(tex);
+      try {
+        return katex.renderToString(tex, { displayMode: display, throwOnError: false });
+      } catch {
+        return escapeHtml(tex);
+      }
+    });
+  }
+
+  function escapeHtml(s) {
+    const div = document.createElement('div');
+    div.textContent = s;
+    return div.innerHTML;
   }
 
   function addSystemMessage(text) {

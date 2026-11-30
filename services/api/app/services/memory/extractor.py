@@ -18,7 +18,7 @@ async def extract_facts(conversation_turn: str) -> list[dict]:
     """Returns a list of {text, category} dicts."""
     try:
         response = await _client.chat.completions.create(
-            model="llama3-8b-8192",
+            model=settings.GROQ_MODEL,
             max_tokens=512,
             messages=[
                 {"role": "system", "content": EXTRACT_SYSTEM},

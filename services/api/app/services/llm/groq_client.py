@@ -8,7 +8,7 @@ from app.core.config import settings
 
 _client = AsyncGroq(api_key=settings.GROQ_API_KEY)
 
-MODEL = "llama-3.1-8b-instant"
+MODEL = settings.GROQ_MODEL
 
 
 async def stream_response(
